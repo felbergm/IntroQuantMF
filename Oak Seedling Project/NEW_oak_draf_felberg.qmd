@@ -5,14 +5,6 @@ format: html
 editor: visual
 ---
 
-to-do list:
-
-- make all the graphs and charts prettier - remember to add line equation to regression charts
-
-- make pretty table for ANOVA and regression results????
-
-- add comments and nice little paragraphs on everything to make everything be cute and cool
-
 ## loading in packages
 
 ```{r}
@@ -83,16 +75,23 @@ TALL3 <- TALL3 |> mutate(tdate = as.factor(tdate),
 glimpse(TALL3) #double checking work 
 
 #replacing OA in height: 
-TALL3$ttreatment[TALL3$ttreatment=="OA"]<- "OS" #why the hell is it OA in this file only. who did this 
+TALL3$ttreatment[TALL3$ttreatment=="OA"]<- "OS" #why the hell is it OA in this file only. who did this
 
 
 TALL4 <- TALL3 |> filter(ttreatment != "SA")  #removing rows with SA treatment, because what is that
 TALL4 <- TALL4 |> drop_na(dead_alive) #removing the one NA row since it messes up my other graphs 
 ```
 
+### removing outliers from height: 
+
 ```{r}
+
+TALL4 |> ggplot() + aes(x = ttreatment, y = tht) + 
+  geom_boxplot()
+
+
 #looking for height outliers 
-boxplot(TALL4$tht, plot=FALSE)$out  #identifying height outlier values 
+boxplot(TALL4$tht, plot=FALSE)$out  #identifying height outlier values- 6 values 
 
 outliers <- boxplot(TALL4$tht, plot=FALSE)$out  #assigning these values to a vector
 
@@ -148,6 +147,7 @@ MOIST5 <- MOIST4 |> drop_na(VWC1_perc)
 
 ```{r, removing unecessary objects}
 
+#add more later,,,, i've been going back and forth,,,, 
 rm(Height_Data_Raw, Moist_Data_Raw, MOIST1, MOIST2, MOIST3, SPAD_Data_Raw, TALL1, TALL2)
 ```
 
@@ -237,9 +237,7 @@ gtsave(height_gt, filename = "height_summ_table.png")
 gtsave(moist_gt, filename = "moist_summ_table.png")
 ```
 
-## ANOVA Analysis
-
-### height data tim
+### survivorship / mortality graph: 
 
 ```{r}
 
@@ -272,7 +270,7 @@ ggsave(filename = "survivor_bar_plot.png",  plot = get_last_plot(), width = 6, h
 
 ```{r}
 
-###calculating survivorship to put into a nice table: 
+###calculating survivorship to put into a nice table later: 
 
 ht_totals <- TALL6 |> group_by(ttreatment) |> count() #getting sample sizes
 
@@ -286,27 +284,26 @@ ht_survive <- full_join(ht_totals, ht_alive, by = join_by(ttreatment)) |>
 
 ```
 
+## ANOVA Height Analysis: 
+
 ```{r, pre-ANOVA work}
 
 ##setting up ANOVA model and testing assumptions
 
-TALL_ALIVE <- TALL6 #this used to be where i filtered for only alive seedlings, but i decided not to do this, so its just TALL6 again. i didn't want to go through and change every instance of it... 
+TALL_ALIVE <- TALL6 #this used to be where i filtered for only alive seedlings, but i decided not to do this, so its just TALL6 again. I was getting similar results wiht and without the dead seedlings so... i didn't want to go through and change every instance of it...
 
-TALL_ALIVE |> ggplot() + aes(x = ttreatment, y = tht) +
-  geom_boxplot()
-##graphing: 
 
+##graphing
 hist(TALL_ALIVE$tht) #histogram of height, skewed a bit right even w/ outliers removed
 
 TALL_ALIVE |> ggplot() + aes(x = ttreatment, y = tht) + 
-  geom_boxplot() #looking at my alive sapling heights, AC and NR don't seem to be super normal 
+  geom_boxplot() #lookin
 
 TALL_ALIVE |> group_by(ttreatment) |> count() #checking sample sizes to make sure NR group isn't being weird, pretty similar... 
 
 
 ##making linear model: 
-# TALL_NONR <- TALL6 |> filter(ttreatment != "NR")
-view(TALL_NONR)
+# TALL_NONR <- TALL6 |> filter(ttreatment != "NR") 
 
 height_m <- lm(tht ~ ttreatment + tblock, data = TALL_ALIVE) #creating linear model
 
@@ -344,17 +341,19 @@ TukeyHSD(aov_heightm) #lookin at the results but better
 
 TALL_NONR <- TALL6 |> filter(ttreatment != "NR") #removing natural recruits 
 
-aov_heightnonrm <- aov(tht ~ ttreatment + tblock, TALL_NONR) #running ANOVA
+aov_heightnonrn <- aov(tht ~ ttreatment + tblock, TALL_NONR) #running ANOVA
 
-summary(aov_heightnonrm)  #lookin at results 
+summary(aov_heightnonrn)  #lookin at results 
 
-TukeyHSD(aov_heightnonrm)
+TukeyHSD(aov_heightnonrn)
 
 #takeaways: 
       #nothing is significant!!!!!!! 
       #most similar: DT-AC, p = 0.8742861
       #most different: OS-AC, p = 0.2602094
 ```
+
+### ANOVA summary table and plotting: 
 
 ```{r, rough ANOVA plot}
 
@@ -370,6 +369,7 @@ height_m_summary #lookin
 
 
 #####plotting violin w/ results: 
+#NOW INCLUDING SEEDLINGS WITH HEIGHT OF 0 ! 
 
 violin_anova <- TALL_ALIVE |> ggplot() + 
   aes(x = ttreatment, y = tht, fill = ttreatment ) + 
@@ -408,7 +408,8 @@ ggsave(filename = "height_anova_violin.png",  plot = get_last_plot(), width = 6,
 
 ```{r}
 
-#making basic moisture boxplot split by before/after rain 
+#making basic moisture boxplot split by before/after rain - make this prettier later! 
+
 MOIST5 |> ggplot() + aes(x = mtreatment, y = vwc_mean) + 
   geom_boxplot() + facet_wrap(factor(MOIST5$mdate,
                                      levels = c("2026-10-08", "2026-10-21"), 
@@ -417,10 +418,10 @@ MOIST5 |> ggplot() + aes(x = mtreatment, y = vwc_mean) +
 
 ```
 
-### anova on all the data together:
+### regression on all height + moisture together:
 
 ```{r}
-#joining all moist and height data, wet and dry: 
+#####joining ALL  moist and height data, wet and dry: 
 FULL_JOIN <-  full_join(MOIST5, TALL6,
                               by = c('mblock' = 'tblock', 
                                      'mtreatment' = 'ttreatment')) |> select(
@@ -460,7 +461,7 @@ FULL_JOIN_NONR |> ggplot() + aes(x = vwc_mean, y = block_treat_mean) +
   labs(title = "FULL REGRESSION W/OUT NR") 
 
 #looking at coefficients: 
-summary(FULL_NONR)$coefficients  #the results are overall similar with or without natural recruits
+summary(FULL_NONR)$coefficients  #the results are pretty similar with or without natural recruits
 ```
 
 ### splitting data wet/dry:
@@ -587,6 +588,8 @@ dry_plot <- DRY_JOIN |> ggplot() + aes(x = vwc_mean, y = block_treat_mean) +
 
 ggsave(filename = "dry_reg_plot.png", plot = dry_plot,  width = 6, height = 4)
 ```
+
+## making nice tables: 
 
 ```{r}
 #trying to make nice tables for anovas and tukeys: 
