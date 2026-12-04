@@ -85,20 +85,20 @@ glimpse(TALL3) #double checking work
 #replacing OA in height: 
 TALL3$ttreatment[TALL3$ttreatment=="OA"]<- "OS" #why the hell is it OA in this file only. who did this 
 
+
 TALL4 <- TALL3 |> filter(ttreatment != "SA")  #removing rows with SA treatment, because what is that
 TALL4 <- TALL4 |> drop_na(dead_alive) #removing the one NA row since it messes up my other graphs 
 ```
 
 ```{r}
 #looking for height outliers 
-
 boxplot(TALL4$tht, plot=FALSE)$out  #identifying height outlier values 
 
 outliers <- boxplot(TALL4$tht, plot=FALSE)$out  #assigning these values to a vector
 
 TALL5<- TALL4[-which(TALL4$tht %in% outliers),] #removing the outliers, reassigning data frame to TALL 5
 
-TALL6 <- TALL5 |> group_by(ttreatment, tblock) |> mutate(block_treat_mean = mean(tht))
+TALL6 <- TALL5 |> group_by(ttreatment, tblock) |> mutate(block_treat_mean = mean(tht)) #creating height average for each block and treatment combination- used later when joining to the moisture data 
 
 ```
 
@@ -142,6 +142,7 @@ MOIST4 <- MOIST3 |> rowwise() |>
 
 #dropping extra NA rows 
 MOIST5 <- MOIST4 |> drop_na(VWC1_perc)
+
 
 ```
 
@@ -269,11 +270,27 @@ ggsave(filename = "survivor_bar_plot.png",  plot = get_last_plot(), width = 6, h
 #NR with lowest amount of dead 
 ```
 
+```{r}
+
+###calculating survivorship to put into a nice table: 
+
+ht_totals <- TALL6 |> group_by(ttreatment) |> count() #getting sample sizes
+
+ht_alive <- TALL6 |> group_by(ttreatment) |> count(dead_alive) |> 
+filter(dead_alive == "Alive") |> rename(alive = n) #getitng alive count
+
+ht_survive <- full_join(ht_totals, ht_alive, by = join_by(ttreatment)) |>
+  subset(select = -dead_alive) |> 
+  mutate(survive = (alive/n))  #dividing alive/total and puttin it all in a dataframe 
+
+
+```
+
 ```{r, pre-ANOVA work}
 
 ##setting up ANOVA model and testing assumptions
 
-TALL_ALIVE <- TALL6 |> filter(tht != 0.0) #creating dataframe with only alive saplings w/ recorded height data 
+TALL_ALIVE <- TALL6 #this used to be where i filtered for only alive seedlings, but i decided not to do this, so its just TALL6 again. i didn't want to go through and change every instance of it... 
 
 TALL_ALIVE |> ggplot() + aes(x = ttreatment, y = tht) +
   geom_boxplot()
@@ -288,6 +305,8 @@ TALL_ALIVE |> group_by(ttreatment) |> count() #checking sample sizes to make sur
 
 
 ##making linear model: 
+# TALL_NONR <- TALL6 |> filter(ttreatment != "NR")
+view(TALL_NONR)
 
 height_m <- lm(tht ~ ttreatment + tblock, data = TALL_ALIVE) #creating linear model
 
@@ -305,7 +324,7 @@ shapiro.test(height_m$residuals) #checking the shapiro test to get a feel, only 
 
 ```{r, ANOVA test}
 
-aov_heightm <- aov(tht ~ ttreatment + tblock, TALL_ALIVE) #running ANOVA
+aov_heightm <- aov(tht ~ ttreatment + tblock, TALL6) #running ANOVA
 
 summary(aov_heightm)  #lookin at results 
 
@@ -344,7 +363,8 @@ height_m_summary <- TALL_ALIVE |>
   group_by(ttreatment) |> 
   summarize( 
     mean = mean(tht), 
-    se = sd(tht) / sqrt (length(tht)))  #height mean and standard error
+    se = sd(tht) / sqrt (length(tht)), 
+    sample_sz = n())  #height mean and standard error
 
 height_m_summary #lookin
 
@@ -388,11 +408,59 @@ ggsave(filename = "height_anova_violin.png",  plot = get_last_plot(), width = 6,
 
 ```{r}
 
-#looking at moisture data 
+#making basic moisture boxplot split by before/after rain 
 MOIST5 |> ggplot() + aes(x = mtreatment, y = vwc_mean) + 
-  geom_boxplot() + facet_wrap(~mdate)
+  geom_boxplot() + facet_wrap(factor(MOIST5$mdate,
+                                     levels = c("2026-10-08", "2026-10-21"), 
+                                     labels = c("Before Rain", "After Rain")))
 
 
+```
+
+### anova on all the data together:
+
+```{r}
+#joining all moist and height data, wet and dry: 
+FULL_JOIN <-  full_join(MOIST5, TALL6,
+                              by = c('mblock' = 'tblock', 
+                                     'mtreatment' = 'ttreatment')) |> select(
+                                       mdate, mblock, mtreatment, vwc_mean, 
+                                       block_treat_mean) |> drop_na(mdate)
+#setting up linear model: 
+FULL_MODEL <- lm(block_treat_mean ~ vwc_mean, data = FULL_JOIN) #anova where avg. height is predicted by avg. soil moisture
+
+summary(FULL_MODEL)
+
+plot(FULL_MODEL)  #residuals vs fitted actually look pretty good,,, 
+
+#plotting: 
+full_plot <- FULL_JOIN |> ggplot() + aes(x = vwc_mean, y = block_treat_mean) +
+  geom_point() + geom_smooth(method = "lm", se = FALSE) + 
+  labs(title = "FULL REGRESSION") 
+
+full_plot
+
+#looking at coefficients of full regression: 
+summary(FULL_MODEL)$r.squared    
+summary(FULL_MODEL)$coefficients
+
+
+#doing all of this again but without natural recruits: 
+
+FULL_JOIN_NONR <- FULL_JOIN |> filter(mtreatment != "NR")
+
+FULL_NONR <- lm(block_treat_mean ~ vwc_mean, data = FULL_JOIN_NONR) #anova where avg height is predicted by avg. soil moisture
+
+summary(FULL_NONR)
+
+plot(FULL_NONR)
+
+FULL_JOIN_NONR |> ggplot() + aes(x = vwc_mean, y = block_treat_mean) +
+  geom_point() + geom_smooth(method = "lm", se = FALSE) + 
+  labs(title = "FULL REGRESSION W/OUT NR") 
+
+#looking at coefficients: 
+summary(FULL_NONR)$coefficients  #the results are overall similar with or without natural recruits
 ```
 
 ### splitting data wet/dry:
@@ -460,7 +528,7 @@ wet_plot <- WET_JOIN |> ggplot() + aes(x = vwc_mean, y = block_treat_mean) +
   geom_point() + geom_smooth(method = "lm", se = FALSE) + 
   theme(legend.position = "none") + 
   labs(title = "Wet Observations: Mean VWC vs. Mean Seedling Height",  #nice labels 
-       x = "VWC %", 
+       x = "VWC %", a
        y = "Seedling Height (cm)") + 
   geom_text(x = 10, y = 1, label = "R-squared = 0.11, y = 0.34x + 10.44") #adding equation from model coefficients 
 
