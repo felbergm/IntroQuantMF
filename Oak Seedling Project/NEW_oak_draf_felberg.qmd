@@ -414,11 +414,23 @@ ggsave(filename = "height_anova_violin.png",  plot = get_last_plot(), width = 6,
 
 #making basic moisture boxplot split by before/after rain - make this prettier later! 
 
-MOIST5 |> ggplot() + aes(x = mtreatment, y = vwc_mean) + 
-  geom_boxplot() + facet_wrap(factor(MOIST5$mdate,
+xlabs = c("Adult Canopy", "Woody Debris", "Natural Recruits", "Open Space") #setting up labels for later
+  
+  
+moist_box <- MOIST5 |> ggplot() + aes(x = mtreatment, y = vwc_mean, fill = mtreatment) + 
+  geom_boxplot(alpha = 0.6) + facet_wrap(factor(MOIST5$mdate,
                                      levels = c("2026-10-08", "2026-10-21"), 
-                                     labels = c("Before Rain", "After Rain")))
+                                     labels = c("Before Rain", "After Rain"))) 
 
+moist_box + labs(
+  title = "Volumentric Water Content by Microhabitat Type",  #fixing titles and axis
+  y = "Average VWC %", 
+  x = "\n\ Microhabitat Type") + 
+  theme(legend.position = "none") + #getting rid of legend, repetitive 
+  scale_x_discrete(labels = xlabs,  #relabeling habitats and spacing them out
+                   guide = guide_axis(n.dodge = 2))
+
+ggsave(filename = "moisture_boxplot.png",  plot = get_last_plot(), width = 6, height = 4)  #savin it 
 
 ```
 
