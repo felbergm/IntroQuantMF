@@ -82,7 +82,7 @@ TALL4 <- TALL3 |> filter(ttreatment != "SA")  #removing rows with SA treatment, 
 TALL4 <- TALL4 |> drop_na(dead_alive) #removing the one NA row since it messes up my other graphs 
 ```
 
-### removing outliers from height: 
+### removing outliers from height:
 
 ```{r}
 
@@ -237,7 +237,7 @@ gtsave(height_gt, filename = "height_summ_table.png")
 gtsave(moist_gt, filename = "moist_summ_table.png")
 ```
 
-### survivorship / mortality graph: 
+### survivorship / mortality graph:
 
 ```{r}
 
@@ -281,16 +281,15 @@ ht_survive <- full_join(ht_totals, ht_alive, by = join_by(ttreatment)) |>
   subset(select = -dead_alive) |> 
   mutate(survive = (alive/n))  #dividing alive/total and puttin it all in a dataframe 
 
-
 ```
 
-## ANOVA Height Analysis: 
+## ANOVA Height Analysis:
 
 ```{r, pre-ANOVA work}
 
 ##setting up ANOVA model and testing assumptions
 
-TALL_ALIVE <- TALL6 #this used to be where i filtered for only alive seedlings, but i decided not to do this, so its just TALL6 again. I was getting similar results wiht and without the dead seedlings so... i didn't want to go through and change every instance of it...
+TALL_ALIVE <- TALL6 |> filter(tht != 0)#this used to be where i filtered for only alive seedlings, but i decided not to do this, so its just TALL6 again. I was getting similar results wiht and without the dead seedlings so... i didn't want to go through and change every instance of it...
 
 
 ##graphing
@@ -321,7 +320,8 @@ shapiro.test(height_m$residuals) #checking the shapiro test to get a feel, only 
 
 ```{r, ANOVA test}
 
-aov_heightm <- aov(tht ~ ttreatment + tblock, TALL6) #running ANOVA
+
+aov_heightm <- aov(tht ~ ttreatment + tblock, TALL_ALIVE) #running ANOVA
 
 summary(aov_heightm)  #lookin at results 
 
@@ -339,7 +339,7 @@ TukeyHSD(aov_heightm) #lookin at the results but better
 
 #####redoing linear model with NO NATURAL RECRUITS: 
 
-TALL_NONR <- TALL6 |> filter(ttreatment != "NR") #removing natural recruits 
+TALL_NONR <- TALL_ALIVE |> filter(ttreatment != "NR") #removing natural recruits 
 
 aov_heightnonrn <- aov(tht ~ ttreatment + tblock, TALL_NONR) #running ANOVA
 
@@ -350,10 +350,13 @@ TukeyHSD(aov_heightnonrn)
 #takeaways: 
       #nothing is significant!!!!!!! 
       #most similar: DT-AC, p = 0.8742861
-      #most different: OS-AC, p = 0.2602094
+      #most different: OS-AC, p = 0.2602094'
+
+TALL_NONR4 |> ggplot() + aes(x = ttreatment, y = tht) + 
+  geom_boxplot()
 ```
 
-### ANOVA summary table and plotting: 
+### ANOVA summary table and plotting:
 
 ```{r, rough ANOVA plot}
 
@@ -371,7 +374,7 @@ height_m_summary #lookin
 #####plotting violin w/ results: 
 #NOW INCLUDING SEEDLINGS WITH HEIGHT OF 0 ! 
 
-violin_anova <- TALL_ALIVE |> ggplot() + 
+violin_anova <- TALL6 |> ggplot() + 
   aes(x = ttreatment, y = tht, fill = ttreatment ) + 
   geom_violin(alpha = 0.5) + 
   stat_summary(fun = "mean", 
@@ -422,11 +425,12 @@ MOIST5 |> ggplot() + aes(x = mtreatment, y = vwc_mean) +
 
 ```{r}
 #####joining ALL  moist and height data, wet and dry: 
-FULL_JOIN <-  full_join(MOIST5, TALL6,
+FULL_JOIN <-  full_join(MOIST5, TALL_ALIVE,
                               by = c('mblock' = 'tblock', 
                                      'mtreatment' = 'ttreatment')) |> select(
                                        mdate, mblock, mtreatment, vwc_mean, 
-                                       block_treat_mean) |> drop_na(mdate)
+                                       block_treat_mean) |> drop_na(mdate) |> 
+  distinct()
 #setting up linear model: 
 FULL_MODEL <- lm(block_treat_mean ~ vwc_mean, data = FULL_JOIN) #anova where avg. height is predicted by avg. soil moisture
 
@@ -589,7 +593,7 @@ dry_plot <- DRY_JOIN |> ggplot() + aes(x = vwc_mean, y = block_treat_mean) +
 ggsave(filename = "dry_reg_plot.png", plot = dry_plot,  width = 6, height = 4)
 ```
 
-## making nice tables: 
+## making nice tables:
 
 ```{r}
 #trying to make nice tables for anovas and tukeys: 
