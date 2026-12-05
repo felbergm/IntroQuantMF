@@ -279,7 +279,8 @@ filter(dead_alive == "Alive") |> rename(alive = n) #getitng alive count
 
 ht_survive <- full_join(ht_totals, ht_alive, by = join_by(ttreatment)) |>
   subset(select = -dead_alive) |> 
-  mutate(survive = (alive/n))  #dividing alive/total and puttin it all in a dataframe 
+  mutate(survive = (alive/n)*100) |>  #dividing alive/total and puttin it all in a dataframe 
+  ungroup()
 
 ```
 
@@ -530,12 +531,12 @@ TukeyHSD(WET_ANOVA) #tukey test on WET anova
 ```{r}
 ######regression point plot
 wet_plot <- WET_JOIN |> ggplot() + aes(x = vwc_mean, y = block_treat_mean) +
-  geom_point() + geom_smooth(method = "lm", se = FALSE) + 
+  geom_point() + geom_smooth(method = "lm", se = FALSE, linetype = "dashed") + 
   theme(legend.position = "none") + 
   labs(title = "Wet Observations: Mean VWC vs. Mean Seedling Height",  #nice labels 
-       x = "VWC %", a
+       x = "VWC %", 
        y = "Seedling Height (cm)") + 
-  geom_text(x = 10, y = 1, label = "R-squared = 0.11, y = 0.34x + 10.44") #adding equation from model coefficients 
+  geom_text(x = 10, y = 1, label = "R-squared = 0.11, y = -0.34x + 10.44") #adding equation from model coefficients 
 
 wet_plot
 
@@ -582,7 +583,7 @@ TukeyHSD(DRY_ANOVA)#tukey on dry observations
 ```{r}
 #PLOTTING: 
 dry_plot <- DRY_JOIN |> ggplot() + aes(x = vwc_mean, y = block_treat_mean) +
-  geom_point() + geom_smooth(method = "lm", se = FALSE) + 
+  geom_point() + geom_smooth(method = "lm", se = FALSE, linetype = "dashed") + 
   labs(title = "DRY REGRESSION") + 
   theme(legend.position = "none") + 
   labs(title = "Dry Observations: Mean VWC vs. Mean Seedling Height",  #nice labels 
@@ -615,7 +616,7 @@ dryaov_summ
 # 2      1   3  47 2.994 0.040     1 0.160
 
 
-combineaov_summ <- bind_rows(wetaov_summ, dryaov_sum) #combinging anova summaries 
+combineaov_summ <- bind_rows(wetaov_summ, dryaov_summ) #combinging anova summaries 
 
 combineaov_summ <- combineaov_summ [ c(1,3), ]  #dropping rows with block values 
 
@@ -681,4 +682,85 @@ gtcombine <- gtcombine |> sub_values(columns = treatments,
 gtsave(gtcombine, filename = "tukey_table.png")
 
 
+```
+
+```{r}
+####making a nice table for height ANOVA and survival 
+
+###HEIGHT ANOVA: 
+
+tukey_height <- TukeyHSD(aov_heightm)  #assigning tukey hsd values 
+
+#selecting only treatment part of the tukey, making it into dataframe 
+tukey_height_df <- tukey_height$ttreatment |> as.data.frame() |> 
+  round(digits = 2) |> rownames_to_column(var = "treatments") #making sure treatments show up in the rows in the table
+
+  
+
+
+#####table time : 
+
+#base table: 
+ttall_table <- gt(tukey_height_df[order(tukey_height_df$treatments), ]) #ordering treatments
+
+#adding on: 
+
+ttall_table <- ttall_table |> tab_header(title = "Seedling Height Tukey's HSD Results") |> #titling table
+  cols_label( treatments = "Microhabitat Comparison",   #changing column names
+              diff = "Difference",
+              lwr = "Lower Value", 
+              upr = "Upper Value",
+              "p adj" = "p-Value")
+
+###setting up sig column
+
+#setting up stars: 
+stars2 = c("ns", "***", "***", "ns", "ns", "***")
+
+#replacing treatment acronyms: 
+ttall_table <- ttall_table |>  #subbing in rows with DT to match wording in paper
+  sub_values(columns = treatments,
+             values = "DT-AC", 
+             replacement = "WD-AC")|>
+  sub_values(columns = treatments,
+             values = "NR-DT", 
+             replacement = "NR-WD") |> 
+  sub_values(columns = treatments,
+             values = "OS-DT", 
+             replacement = "OS-WD") |> 
+  #adding nice divider and meessing with spacing between values
+  gt_add_divider(columns = treatments) |>   opt_horizontal_padding(scale = 3) |> 
+  #adding significance star column: 
+  cols_add( Significance = stars2)
+
+gtsave(ttall_table, filename = "HEIGHT_tukey_table.png")
+```
+
+```{r}
+###survivorship table: 
+
+ht_survive <- ht_survive |> mutate(survive2 = round(ht_survive$survive, digits = 2)) #pulling table from earlier 
+
+#base table: 
+survive_table <- ht_survive |> select(ttreatment, survive2, n) |> gt()
+  
+survive_table |> tab_header(title = "Seedling Survival by Microhabitat") |> #titling table
+  cols_label( ttreatment = "Microhabitat",   #changing column names
+              n = "Sample Size",
+              survive2 = "% Alive") |> 
+  sub_values(columns = ttreatment,        #repalcing values
+             values = "AC", 
+             replacement = "Adult Canopy")|>
+  sub_values(columns = ttreatment,
+             values = "DT", 
+             replacement = "Woody Debris") |> 
+  sub_values(columns = ttreatment,
+             values = "NR", 
+             replacement = "Natural Recruits") |> 
+  sub_values(columns = ttreatment,
+             values = "OS", 
+             replacement = "Open Space") |> 
+  gt_add_divider(columns = ttreatment) #|>   opt_horizontal_padding(scale = 3) #div
+
+gtsave(survive_table, filename = "survive_table.png")
 ```
