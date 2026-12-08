@@ -5,6 +5,16 @@ format: html
 editor: visual
 ---
 
+# Oak Seedling Analysis Script 
+
+Max Felberg
+
+12.8.2026
+
+Mediterranean oak woodlands are dramatically decreasing across California due to land-use change and worsening climate change. Regeneration efforts for these woodland's dominant tree, *Quercus agrifolia*, need to be more efficient to counteract the tree's poor regeneration and slow growth rate. Microhabitats and their various effects often decide how successful a *Q. agrifolia* seedling will be. The microhabitats investigated here are: Adult Canopy, Open Space, and Woody Debris. Naturally occuring seedlings are also included (Naturla Recruits). The purpose of this study is to address the questions: (1) Does *Q. agrifolia* seedling survival differ amongst various microhabitats? (2) Does microhabitat type impact *Q. agrifolia* seedling height and soil moisture? (3) Is there a relationship between seedling height and soil moisture?
+
+Seedling Height and Soil Moisture data are cleaned and organized into summary tables. Survivorship by microhabitat type is calculated. Two-way ANOVAs and Tukey HSD tests are run on seedling height data with and without Natural Recruit data. These results are plotted in a violin plot. Two-way ANOVAs are also performed on soil moisture data, split by date.Linear regression (also split by date) is performed on height and soil moisture data to investigate any possible relationship.
+
 ## loading in packages
 
 ```{r}
@@ -20,7 +30,8 @@ install.packages("gt")
 library(gt)
 install.packages("gtExtras")
 library(gtExtras)
-
+install.packages("rmarkdown") #for exporting gt tables as .docx
+library(rmarkdown)
 ```
 
 ## reading data
@@ -35,10 +46,6 @@ Moist_Data_Raw <-
   read_excel("Oak Data Entry MCRS Field Trip.xlsx", 
              sheet = "Soil Moisture")
 
-SPAD_Data_Raw <- 
-  read_excel("Oak Data Entry MCRS Field Trip.xlsx", 
-             sheet = "SPAD", 
-             na = "NA")  #tells it to read NA as missing data 
 ```
 
 ## cleaning up data
@@ -82,12 +89,12 @@ TALL4 <- TALL3 |> filter(ttreatment != "SA")  #removing rows with SA treatment, 
 TALL4 <- TALL4 |> drop_na(dead_alive) #removing the one NA row since it messes up my other graphs 
 ```
 
-### removing outliers from height:
+### removing height outliers:
 
 ```{r}
 
 TALL4 |> ggplot() + aes(x = ttreatment, y = tht) + 
-  geom_boxplot()
+  geom_boxplot()   #quick double check of the data 
 
 
 #looking for height outliers 
@@ -147,8 +154,7 @@ MOIST5 <- MOIST4 |> drop_na(VWC1_perc)
 
 ```{r, removing unecessary objects}
 
-#add more later,,,, i've been going back and forth,,,, 
-rm(Height_Data_Raw, Moist_Data_Raw, MOIST1, MOIST2, MOIST3, SPAD_Data_Raw, TALL1, TALL2)
+rm(Height_Data_Raw, Moist_Data_Raw, MOIST1, MOIST2, MOIST3, MOIST4, SPAD_Data_Raw, TALL1, TALL2, TALL3, TALL4, TALL5)
 ```
 
 ## Descriptive Stats for Height and Soil Moisture:
@@ -176,16 +182,6 @@ moist_summ <- MOIST5 |> group_by(mtreatment) |>
             se_moist         = sd_moist / sqrt(sample_sz_moist)) |> 
   mutate_at(vars(mean_moist, sd_moist, se_moist), # bonus line to reduce digits
             .funs = round, 2)
-
-
-#summary tables all nice and pretty 
-
-height_summ |> knitr::kable(caption = "Seedling Height Summary Table",  
-                            col.names = (c("Treatment", "Mean", "Standard Deviation", "Sample Size", "Standard Error"))) 
-
-
-moist_summ |> knitr::kable(caption = "Soil Moisture Summary Table", 
-                           col.names = (c("Treatment", "Mean", "Standard Deviation", "Sample Size", "Standard Error"))) 
 
 
 ###setting up very nice and pretty tables: 
@@ -232,41 +228,12 @@ moist_gt <- gt(moist_summ) |> tab_header(
              values = "OS", replacement = "Open Space")
 
 #saving em: 
-gtsave(height_gt, filename = "height_summ_table.png")
+gtsave(height_gt, filename = "height_summ_table.docx")
 
-gtsave(moist_gt, filename = "moist_summ_table.png")
+gtsave(moist_gt, filename = "moist_summ_table.docx")
 ```
 
-### survivorship / mortality graph:
-
-```{r}
-
-cols <- c("Dead" = "#DC3220", "Alive" = "#005AB5") #setting up specific colors for dead and alive 
-
-survivor_bar <- TALL6 |> group_by(ttreatment) |> count(dead_alive) |>  ggplot() + 
-  aes(x = ttreatment, y = n, fill = dead_alive) + 
-  geom_col(position = "fill") + scale_fill_manual(
-    values = cols, aesthetics = "fill"  #manually assigning the values to the colors from earlier 
-  )  
-
-survivor_bar + labs(  #assignign labels and titles for everything 
-    title = "Seedling Survivorship by Microhabitat", 
-    x = "Microhabitat Type", 
-    y = "Survivorship", 
-    fill = "Survival Status"
-  ) + 
-  scale_x_discrete( #renaming microhabitat types 
-    labels = c("Adult Canopy", "Woody Debris", "Natural Recruit", "Open Space")
-  )
-
-
-
-ggsave(filename = "survivor_bar_plot.png",  plot = get_last_plot(), width = 6, height = 4)  #savin it 
-
-#NR has highest number of alive seedlings, followed by AC, then DT
-#OS has highest number of dead, followed by DT 
-#NR with lowest amount of dead 
-```
+### survivorship / mortality summary:
 
 ```{r}
 
@@ -290,7 +257,7 @@ ht_survive <- full_join(ht_totals, ht_alive, by = join_by(ttreatment)) |>
 
 ##setting up ANOVA model and testing assumptions
 
-TALL_ALIVE <- TALL6 |> filter(tht != 0)#this used to be where i filtered for only alive seedlings, but i decided not to do this, so its just TALL6 again. I was getting similar results wiht and without the dead seedlings so... i didn't want to go through and change every instance of it...
+TALL_ALIVE <- TALL6 |> filter(tht != 0)#filteirng out dead seedlings
 
 
 ##graphing
@@ -303,7 +270,6 @@ TALL_ALIVE |> group_by(ttreatment) |> count() #checking sample sizes to make sur
 
 
 ##making linear model: 
-# TALL_NONR <- TALL6 |> filter(ttreatment != "NR") 
 
 height_m <- lm(tht ~ ttreatment + tblock, data = TALL_ALIVE) #creating linear model
 
@@ -338,7 +304,7 @@ TukeyHSD(aov_heightm) #lookin at the results but better
     #overall natural recruits are doing some crazy stuff and no other treatment comes close to them,,, wacky
 
 
-#####redoing linear model with NO NATURAL RECRUITS: 
+#####redoing anova with NO NATURAL RECRUITS: 
 
 TALL_NONR <- TALL_ALIVE |> filter(ttreatment != "NR") #removing natural recruits 
 
@@ -350,11 +316,8 @@ TukeyHSD(aov_heightnonrn)
 
 #takeaways: 
       #nothing is significant!!!!!!! 
-      #most similar: DT-AC, p = 0.8742861
-      #most different: OS-AC, p = 0.2602094'
 
-TALL_NONR4 |> ggplot() + aes(x = ttreatment, y = tht) + 
-  geom_boxplot()
+
 ```
 
 ### ANOVA summary table and plotting:
@@ -373,9 +336,8 @@ height_m_summary #lookin
 
 
 #####plotting violin w/ results: 
-#NOW INCLUDING SEEDLINGS WITH HEIGHT OF 0 ! 
 
-violin_anova <- TALL6 |> ggplot() + 
+violin_anova <- TALL_ALIVE |> ggplot() + 
   aes(x = ttreatment, y = tht, fill = ttreatment ) + 
   geom_violin(alpha = 0.5) + 
   stat_summary(fun = "mean", 
@@ -416,11 +378,12 @@ ggsave(filename = "height_anova_violin.png",  plot = get_last_plot(), width = 6,
 
 xlabs = c("Adult Canopy", "Woody Debris", "Natural Recruits", "Open Space") #setting up labels for later
   
-  
+
+#creating base plot
 moist_box <- MOIST5 |> ggplot() + aes(x = mtreatment, y = vwc_mean, fill = mtreatment) + 
   geom_boxplot(alpha = 0.6) + facet_wrap(factor(MOIST5$mdate,
-                                     levels = c("2026-10-08", "2026-10-21"), 
-                                     labels = c("Before Rain", "After Rain"))) 
+          levels = c("2026-10-08", "2026-10-21"), 
+          labels = c("Before Rain", "After Rain")))  #changing facet wrap titles
 
 moist_box + labs(
   title = "Volumentric Water Content by Microhabitat Type",  #fixing titles and axis
@@ -432,53 +395,6 @@ moist_box + labs(
 
 ggsave(filename = "moisture_boxplot.png",  plot = get_last_plot(), width = 6, height = 4)  #savin it 
 
-```
-
-### regression on all height + moisture together:
-
-```{r}
-#####joining ALL  moist and height data, wet and dry: 
-FULL_JOIN <-  full_join(MOIST5, TALL_ALIVE,
-                              by = c('mblock' = 'tblock', 
-                                     'mtreatment' = 'ttreatment')) |> select(
-                                       mdate, mblock, mtreatment, vwc_mean, 
-                                       block_treat_mean) |> drop_na(mdate) |> 
-  distinct()
-#setting up linear model: 
-FULL_MODEL <- lm(block_treat_mean ~ vwc_mean, data = FULL_JOIN) #anova where avg. height is predicted by avg. soil moisture
-
-summary(FULL_MODEL)
-
-plot(FULL_MODEL)  #residuals vs fitted actually look pretty good,,, 
-
-#plotting: 
-full_plot <- FULL_JOIN |> ggplot() + aes(x = vwc_mean, y = block_treat_mean) +
-  geom_point() + geom_smooth(method = "lm", se = FALSE) + 
-  labs(title = "FULL REGRESSION") 
-
-full_plot
-
-#looking at coefficients of full regression: 
-summary(FULL_MODEL)$r.squared    
-summary(FULL_MODEL)$coefficients
-
-
-#doing all of this again but without natural recruits: 
-
-FULL_JOIN_NONR <- FULL_JOIN |> filter(mtreatment != "NR")
-
-FULL_NONR <- lm(block_treat_mean ~ vwc_mean, data = FULL_JOIN_NONR) #anova where avg height is predicted by avg. soil moisture
-
-summary(FULL_NONR)
-
-plot(FULL_NONR)
-
-FULL_JOIN_NONR |> ggplot() + aes(x = vwc_mean, y = block_treat_mean) +
-  geom_point() + geom_smooth(method = "lm", se = FALSE) + 
-  labs(title = "FULL REGRESSION W/OUT NR") 
-
-#looking at coefficients: 
-summary(FULL_NONR)$coefficients  #the results are pretty similar with or without natural recruits
 ```
 
 ### splitting data wet/dry:
@@ -603,7 +519,7 @@ dry_plot <- DRY_JOIN |> ggplot() + aes(x = vwc_mean, y = block_treat_mean) +
        y = "Seedling Height (cm)") + 
   geom_text(x = 2.5, y = 5, label = "R-squared = 0.10, y = 1.20x + 6.13") #adding equation 
 
-ggsave(filename = "dry_reg_plot.png", plot = dry_plot,  width = 6, height = 4)
+ggsave(filename = "dry_reg_plot.png", plot = dry_plot,  width = 6, height = 4) #saving
 ```
 
 ## making nice tables:
@@ -619,13 +535,8 @@ dryaov_summ <- anova_summary(DRY_ANOVA)
 
 #checking results: 
 wetaov_summ
-# Effect DFn DFd      F        p p<.05   ges
-# 1 trt  2   2  62 23.738 2.21e-08     1 0.434
-# 2      1   3  62 10.282 1.38e-05     1 0.332
+
 dryaov_summ
-# Effect DFn DFd     F     p p<.05   ges
-# 1 trt  2   2  47 5.236 0.009     1 0.182
-# 2      1   3  47 2.994 0.040     1 0.160
 
 
 combineaov_summ <- bind_rows(wetaov_summ, dryaov_summ) #combinging anova summaries 
@@ -691,7 +602,7 @@ gtcombine <- gtcombine |> sub_values(columns = treatments,
   
 
 
-gtsave(gtcombine, filename = "tukey_table.png")
+gtsave(gtcombine, filename = "tukey_table.docx") #saving it 
 
 
 ```
@@ -706,8 +617,6 @@ tukey_height <- TukeyHSD(aov_heightm)  #assigning tukey hsd values
 #selecting only treatment part of the tukey, making it into dataframe 
 tukey_height_df <- tukey_height$ttreatment |> as.data.frame() |> 
   round(digits = 2) |> rownames_to_column(var = "treatments") #making sure treatments show up in the rows in the table
-
-  
 
 
 #####table time : 
@@ -745,7 +654,7 @@ ttall_table <- ttall_table |>  #subbing in rows with DT to match wording in pape
   #adding significance star column: 
   cols_add( Significance = stars2)
 
-gtsave(ttall_table, filename = "HEIGHT_tukey_table.png")
+gtsave(ttall_table, filename = "HEIGHT_tukey_table.docx")
 ```
 
 ```{r}
@@ -756,10 +665,10 @@ ht_survive <- ht_survive |> mutate(survive2 = round(ht_survive$survive, digits =
 #base table: 
 survive_table <- ht_survive |> select(ttreatment, survive2, n) |> gt()
   
-survive_table |> tab_header(title = "Seedling Survival by Microhabitat") |> #titling table
+survive_table <- survive_table|> tab_header(title = "Seedling Survival by Microhabitat") |> #titling table
   cols_label( ttreatment = "Microhabitat",   #changing column names
-              n = "Sample Size",
-              survive2 = "% Alive") |> 
+              survive2 = "% Alive",
+              n = "Sample Size",) |> 
   sub_values(columns = ttreatment,        #repalcing values
              values = "AC", 
              replacement = "Adult Canopy")|>
@@ -774,5 +683,75 @@ survive_table |> tab_header(title = "Seedling Survival by Microhabitat") |> #tit
              replacement = "Open Space") |> 
   gt_add_divider(columns = ttreatment) #|>   opt_horizontal_padding(scale = 3) #div
 
-gtsave(survive_table, filename = "survive_table.png")
+gtsave(survive_table, filename = "survive_table.docx")  #saving it again
+```
+
+```{r}
+##### anova tables! 
+
+model <- lm(tht ~ ttreatment + tblock, data = TALL_ALIVE)  #with NR 
+
+model2 <- lm(tht ~ ttreatment + tblock, TALL_NONR) #without NR 
+
+anova2 <- anova(model2)
+
+anova1<- anova(model)
+
+combinedanova <- rbind(anova1, anova2)
+
+anova(model) |> as.data.frame() |> rownames_to_column(var = " ") |> gt() 
+
+
+combinedanova_table <-combinedanova |> as.data.frame() |> round(digits = 2) |> #setting up  base table
+  rownames_to_column(var = "Variables") |> 
+  gt() |> #setting up as gt 
+  tab_header(title = "ANOVA Height Results") |> #titling table
+  tab_row_group("Without Natural Recruit Data", c(4:6)) |>  #seperating wet data
+  tab_options(row_group.default_label = "With Natural Recruit Data")
+
+
+combinedanova_table <- combinedanova_table |>  gt_add_divider(columns = Variables) |> 
+  sub_values(columns = Variables,        #repalcing values
+             values = "ttreatment1", 
+             replacement = "Microhabitat Type")|>
+  sub_values(columns = Variables,
+             values = "tblock1", 
+             replacement = "Blocking") |> 
+  sub_values(columns = Variables,
+             values = "ttreatment", 
+             replacement = "Microhabitat Type") |> 
+  sub_values(columns = Variables,
+             values = "tblock", 
+             replacement = "Blocking")
+
+
+gtsave(combinedanova_table, filename = "anova_table.docx") #saving it
+```
+
+```{r}
+##### seedling height tukey table: 
+
+height_tukey_nonr <- TukeyHSD(aov_heightnonrn) 
+
+height_tukey_gt <- height_tukey_nonr$ttreatment |> as.data.frame() |>
+  round(digits = 2) |> 
+  rownames_to_column(var = "Microhabitat Comparison") |> gt()
+
+height_tukey_gt <- height_tukey_gt |> 
+  gt_add_divider(columns = "Microhabitat Comparison") |>  #adding divider
+  sub_values(columns = "Microhabitat Comparison",        #repalcing values
+             values = "DT-AC", 
+             replacement = "WD-AC")|>
+  sub_values(columns = "Microhabitat Comparison",
+             values = "OS-DT", 
+             replacement = "OS-WD") |> 
+  tab_header(title = "Seedling Tukey's HSD Results - No Natural Recruits") |> 
+  cols_label(
+              diff = "Difference",
+              lwr = "Lower Value", 
+              upr = "Upper Value",
+              "p adj" = "p-Value")  #changing column names
+  
+
+gtsave(height_tukey_gt, filename = "height_tukey_nonr.docx") #saving it
 ```
